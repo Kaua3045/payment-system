@@ -1,5 +1,6 @@
 package com.payment.system.infrastructure.configurations;
 
+import com.payment.system.application.gateways.GeoLocationGateway;
 import com.payment.system.application.repositories.StatsRepository;
 import com.payment.system.application.usecases.frauds.assess.AssessFraudUseCase;
 import com.payment.system.application.usecases.frauds.assess.DefaultAssessFraudUseCase;
@@ -45,6 +46,7 @@ public final class FraudModule implements AutoCloseable {
             final FraudSettings settings,
             final BlockList blockList,
             final StatsRepository stats,
+            final GeoLocationGateway geoLocationGateway,
             final Metrics metrics,
             final TracerWrapper tracer
     ) throws IOException {
@@ -54,7 +56,7 @@ public final class FraudModule implements AutoCloseable {
             final var pixPipeline = pipeline(TreeModelParser.parse(reader), settings, stats, blockList);
             Map<Channel, FraudPipeline> pipelines = Map.of(Channel.PIX, pixPipeline);
             return new FraudModule(new DefaultAssessFraudUseCase(
-                    new Slf4jApplicationLogger(AssessFraudUseCase.class), pipelines, stats, metrics, tracer
+                    new Slf4jApplicationLogger(AssessFraudUseCase.class), pipelines, stats, geoLocationGateway, metrics, tracer
             ), blockList);
         } catch (Exception ex) {
             closeQuietly(blockList);
