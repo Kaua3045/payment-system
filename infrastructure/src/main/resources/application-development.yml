@@ -9,6 +9,7 @@ fraud:
   model-path: fraud/dev-model.tree
   block-list-type: jdbc
   block-list-refresh-interval-seconds: 60
+  geo-location-provider: static
 
 redis:
   host: localhost
