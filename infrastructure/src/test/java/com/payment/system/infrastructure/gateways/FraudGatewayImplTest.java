@@ -1,6 +1,7 @@
 package com.payment.system.infrastructure.gateways;
 
 import com.payment.system.application.gateways.FraudGateway;
+import com.payment.system.application.usecases.frauds.assess.AssessAttemptCommand;
 import com.payment.system.application.usecases.frauds.assess.AssessFraudUseCase;
 import com.payment.system.domain.UnitTest;
 import com.payment.system.domain.frauds.Assessment;
@@ -60,7 +61,15 @@ class FraudGatewayImplTest extends UnitTest {
         );
         final var expected = new Assessment(Verdict.APPROVE, 0.15, List.of(), false);
 
-        when(useCase.execute(attempt)).thenReturn(expected);
+        when(useCase.execute(new AssessAttemptCommand(
+                attempt.id(),
+                attempt.origin(),
+                attempt.destination(),
+                attempt.amount(),
+                attempt.destinationCreatedAt(),
+                attempt.details(),
+                attempt.context()
+        ))).thenReturn(expected);
 
         final var actual = fraudGateway.assess(new FraudGateway.AttemptRequest(
                 attempt.id(),
@@ -90,7 +99,15 @@ class FraudGatewayImplTest extends UnitTest {
                 new RequestContext("128.458.271.11")
         );
 
-        when(useCase.execute(attempt)).thenThrow(new RuntimeException("Fraud service failed"));
+        when(useCase.execute(new AssessAttemptCommand(
+                attempt.id(),
+                attempt.origin(),
+                attempt.destination(),
+                attempt.amount(),
+                attempt.destinationCreatedAt(),
+                attempt.details(),
+                attempt.context()
+        ))).thenThrow(new RuntimeException("Fraud service failed"));
 
         final var actual = fraudGateway.assess(new FraudGateway.AttemptRequest(
                 attempt.id(),
@@ -121,7 +138,15 @@ class FraudGatewayImplTest extends UnitTest {
                 new RequestContext("128.458.271.11")
         );
 
-        when(useCase.execute(attempt)).thenThrow(new RuntimeException("Fraud service failed"));
+        when(useCase.execute(new AssessAttemptCommand(
+                attempt.id(),
+                attempt.origin(),
+                attempt.destination(),
+                attempt.amount(),
+                attempt.destinationCreatedAt(),
+                attempt.details(),
+                attempt.context()
+        ))).thenThrow(new RuntimeException("Fraud service failed"));
 
         final var actual = fraudGateway.assess(new FraudGateway.AttemptRequest(
                 attempt.id(),
