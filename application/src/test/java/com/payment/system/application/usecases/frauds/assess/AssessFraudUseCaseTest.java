@@ -1,6 +1,7 @@
 package com.payment.system.application.usecases.frauds.assess;
 
 import com.payment.system.application.UseCaseTest;
+import com.payment.system.application.gateways.GeoLocationGateway;
 import com.payment.system.application.repositories.StatsRepository;
 import com.payment.system.application.usecases.frauds.pipeline.FraudCase;
 import com.payment.system.application.usecases.frauds.pipeline.FraudPipeline;
@@ -24,7 +25,10 @@ import static org.mockito.Mockito.verify;
 class AssessFraudUseCaseTest extends UseCaseTest {
 
     @Mock
-    StatsRepository statsRepository;
+    private StatsRepository statsRepository;
+
+    @Mock
+    private GeoLocationGateway geoLocationGateway;
 
     private DefaultAssessFraudUseCase useCase;
 
@@ -35,6 +39,7 @@ class AssessFraudUseCaseTest extends UseCaseTest {
                 applicationLogger,
                 Map.of(Channel.PIX, pipeline),
                 statsRepository,
+                geoLocationGateway,
                 metrics,
                 tracerWrapper
         );
@@ -71,14 +76,32 @@ class AssessFraudUseCaseTest extends UseCaseTest {
                         applicationLogger,
                         Map.of(Channel.PIX, pipeline),
                         statsRepository,
+                        geoLocationGateway,
                         metrics,
                         tracerWrapper
                 );
 
-        Assessment result = useCase.execute(attempt);
+        final var command = new AssessAttemptCommand(
+                attempt.id(),
+                attempt.origin(),
+                attempt.destination(),
+                attempt.amount(),
+                attempt.destinationCreatedAt(),
+                attempt.details(),
+                attempt.context()
+        );
+        Assessment result = useCase.execute(command);
 
         assertEquals(Verdict.DENY, result.verdict());
-        verify(statsRepository).record(attempt, result);
+        verify(statsRepository).record(
+                Mockito.argThat(recorded ->
+                        recorded.id().equals(attempt.id())
+                                && recorded.origin().equals(attempt.origin())
+                                && recorded.destination().equals(attempt.destination())
+                                && recorded.amount().equals(attempt.amount())
+                ),
+                Mockito.eq(result)
+        );
     }
 
     @Test
@@ -92,11 +115,22 @@ class AssessFraudUseCaseTest extends UseCaseTest {
                         applicationLogger,
                         Map.of(Channel.CARD, pipeline),
                         statsRepository,
+                        geoLocationGateway,
                         metrics,
                         tracerWrapper
                 );
 
-        Assessment result = useCase.execute(attempt);
+        final var command = new AssessAttemptCommand(
+                attempt.id(),
+                attempt.origin(),
+                attempt.destination(),
+                attempt.amount(),
+                attempt.destinationCreatedAt(),
+                attempt.details(),
+                attempt.context()
+        );
+
+        Assessment result = useCase.execute(command);
 
         assertEquals(Verdict.MANUAL_REVIEW, result.verdict());
         assertEquals(Double.NaN, result.score());
@@ -136,14 +170,33 @@ class AssessFraudUseCaseTest extends UseCaseTest {
                         applicationLogger,
                         Map.of(Channel.PIX, pipeline),
                         statsRepository,
+                        geoLocationGateway,
                         metrics,
                         tracerWrapper
                 );
 
-        Assessment result = useCase.execute(attempt);
+        final var command = new AssessAttemptCommand(
+                attempt.id(),
+                attempt.origin(),
+                attempt.destination(),
+                attempt.amount(),
+                attempt.destinationCreatedAt(),
+                attempt.details(),
+                attempt.context()
+        );
+
+        Assessment result = useCase.execute(command);
 
         assertEquals(Verdict.APPROVE, result.verdict());
-        verify(statsRepository).record(attempt, result);
+        verify(statsRepository).record(
+                Mockito.argThat(recorded ->
+                        recorded.id().equals(attempt.id())
+                                && recorded.origin().equals(attempt.origin())
+                                && recorded.destination().equals(attempt.destination())
+                                && recorded.amount().equals(attempt.amount())
+                ),
+                Mockito.eq(result)
+        );
     }
 
     private Attempt createValidAttempt() {
