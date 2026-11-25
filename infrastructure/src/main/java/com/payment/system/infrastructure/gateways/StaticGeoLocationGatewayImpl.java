@@ -18,6 +18,10 @@ public class StaticGeoLocationGatewayImpl implements GeoLocationGateway {
 
     @Override
     public Optional<GeoPoint> getLocationByIp(String ip) {
+        if (ip == null) {
+            return Optional.empty();
+        }
+
         return Optional.ofNullable(LOCATIONS.get(ip));
     }
 }
