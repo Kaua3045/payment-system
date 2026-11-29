@@ -42,10 +42,6 @@ public final class DefaultAssessFraudUseCase extends AssessFraudUseCase {
 
     @Override
     public Assessment execute(final AssessAttemptCommand command) {
-        // TODO posso receber AttemptRequest/Command
-        // TODO aqui dai monto o attempt com a chamada do geo location, se retornar null ou falhar segue
-        // nao é algo obrigatorio
-        // ou continua recebendo attempt e aqui chamo o geo location e o withLocation no attempt
         return this.tracer.traceWithReturn("fraud-assess", (ctx) -> {
             final var pipeline = pipelines.get(command.channel());
             if (pipeline == null) {
