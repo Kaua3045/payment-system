@@ -9,7 +9,8 @@ foram achadas: o retry contava a si mesmo na velocity, e tentativas não aprovad
 limpando uma viagem impossível.
 
 ## Decisão
-- O histórico fica atrás de uma porta: `StatsStore` (`load`, `record`). Hoje `InMemoryStatsStore`; em produção, Redis.
+- O histórico fica atrás de uma porta: `StatsRepository` (`load`, `record`). `InMemoryStatsRepository` nos testes;
+  `RedisStatsRepository` em produção ([0013](0013-stats-em-redis-in-memory-so-para-testes.md)).
 - `record` é **idempotente por `attempt.id`**, e `load` ignora o evento com o mesmo `id` (retry não conta a si mesmo).
 - **Toda tentativa conta na velocity** (inclusive as negadas).
 - **Só `APPROVE` ensina confiança:** destinatário, aparelho, valor médio e **localização**.
@@ -17,8 +18,9 @@ limpando uma viagem impossível.
 ## Consequências
 **Boas:** retry seguro; o fraudador não "treina" o perfil da vítima nem limpa a viagem impossível; a porta permite trocar a
 implementação.
-**Custos e riscos:** o `InMemoryStatsStore` só serve para uma instância e a memória cresce; uma tentativa em `REVIEW` não
-ensina confiança, então, depois de o analista aprovar, a próxima parecida cai em `REVIEW` de novo ([0011](0011-revisao-manual-reter-saldo-e-expirar.md)).
+**Custos e riscos:** o `InMemoryStatsRepository` só serve para uma instância e a memória cresce (por isso é só para testes;
+produção usa Redis, [0013](0013-stats-em-redis-in-memory-so-para-testes.md)); uma tentativa em `REVIEW` não ensina confiança, então, depois de o analista aprovar, 
+a próxima parecida cai em `REVIEW` de novo ([0011](0011-revisao-manual-reter-saldo-e-expirar.md)).
 
 ## Alternativas descartadas
 - **Aprender com toda tentativa:** deixa o fraudador envenenar o perfil.
