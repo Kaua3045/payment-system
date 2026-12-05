@@ -6,20 +6,24 @@ import com.payment.system.application.repositories.StatsRepository;
 import com.payment.system.application.wrapper.Metrics;
 import com.payment.system.application.wrapper.TracerWrapper;
 import com.payment.system.domain.frauds.rules.BlockList;
+import com.payment.system.infrastructure.configurations.json.Json;
 import com.payment.system.infrastructure.configurations.properties.FraudSettings;
 import com.payment.system.infrastructure.frauds.blocklist.InMemoryBlockList;
 import com.payment.system.infrastructure.frauds.blocklist.JdbcBlockListSource;
 import com.payment.system.infrastructure.frauds.blocklist.RefreshingBlockList;
 import com.payment.system.infrastructure.frauds.stats.InMemoryStatsRepository;
+import com.payment.system.infrastructure.frauds.stats.RedisStatsRepository;
 import com.payment.system.infrastructure.gateways.FraudGatewayImpl;
 import com.payment.system.infrastructure.gateways.StaticGeoLocationGatewayImpl;
 import com.payment.system.infrastructure.jdbc.DatabaseClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.RedisTemplate;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -36,8 +40,24 @@ public class FraudConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(
+            prefix = "fraud",
+            name = "stats-repository-type",
+            havingValue = "IN_MEMORY",
+            matchIfMissing = true
+    )
     public StatsRepository inMemoryStatsRepository() {
         return new InMemoryStatsRepository();
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+            prefix = "fraud",
+            name = "stats-repository-type",
+            havingValue = "REDIS"
+    )
+    public StatsRepository redisStatsRepository(@Qualifier("statsRedisTemplate") final RedisTemplate<String, String> redis) {
+        return new RedisStatsRepository(redis, Json.mapper());
     }
 
     @Bean
