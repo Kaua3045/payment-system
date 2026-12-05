@@ -70,7 +70,7 @@ p99 de latência acima de 40 ms; salto na taxa de DENY ou REVIEW; blocklist vazi
 
 ## Antes de ir para produção
 
-- [ ] `InMemoryStatsStore` trocado por Redis (um script Lua atômico, TTL) se houver mais de uma instância.
+- [X] `InMemoryStatsStore` trocado por Redis (um script Lua atômico, TTL) se houver mais de uma instância.
 - [ ] Modelo **treinado com dados reais** e limiares calibrados (o modelo de exemplo é só para desenvolvimento).
 - [ ] Limites e janela noturna confirmados com compliance.
 - [ ] Níveis de log em `INFO` (aprovações em `DEBUG` desligadas) e métricas ligadas.
