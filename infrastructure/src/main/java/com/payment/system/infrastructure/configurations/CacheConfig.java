@@ -28,4 +28,17 @@ public class CacheConfig {
         template.setHashValueSerializer(new GenericJackson2JsonRedisSerializer());
         return template;
     }
+
+    @Bean
+    public RedisTemplate<String, String> statsRedisTemplate(final LettuceConnectionFactory redisConnectionFactory) {
+        final var serializer = new StringRedisSerializer();
+        final var template = new RedisTemplate<String, String>();
+        template.setConnectionFactory(redisConnectionFactory);
+        template.setKeySerializer(serializer);
+        template.setValueSerializer(serializer);
+        template.setHashKeySerializer(serializer);
+        template.setHashValueSerializer(serializer);
+        template.afterPropertiesSet();
+        return template;
+    }
 }
