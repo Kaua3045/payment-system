@@ -5,6 +5,7 @@ redis:
 fraud:
   model-path: fraud/dev-model.tree
   block-list-type: in_memory
+  geo-location-provider: static
 
 spring:
   jpa:

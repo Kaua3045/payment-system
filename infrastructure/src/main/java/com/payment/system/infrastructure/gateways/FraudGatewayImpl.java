@@ -1,14 +1,12 @@
 package com.payment.system.infrastructure.gateways;
 
 import com.payment.system.application.gateways.FraudGateway;
+import com.payment.system.application.usecases.frauds.assess.AssessAttemptCommand;
 import com.payment.system.domain.frauds.Assessment;
-import com.payment.system.domain.frauds.Attempt;
 import com.payment.system.domain.frauds.Verdict;
-import com.payment.system.domain.utils.InstantUtils;
 import com.payment.system.infrastructure.configurations.FraudModule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 
@@ -28,13 +26,11 @@ public class FraudGatewayImpl implements FraudGateway {
     public AssessmentResponse assess(final AttemptRequest attempt) {
         try {
             log.info("Calling fraud service {}", attempt);
-            final var assessment = this.fraudModule.getUseCase().execute(new Attempt(
+            final var assessment = this.fraudModule.getUseCase().execute(new AssessAttemptCommand(
                     attempt.idempotencyKey(),
                     attempt.origin(),
                     attempt.destination(),
                     attempt.amount(),
-                    InstantUtils.now(),
-                    null,
                     attempt.destinationCreatedAt(),
                     attempt.details(),
                     attempt.context()

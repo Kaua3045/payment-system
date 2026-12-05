@@ -1,6 +1,7 @@
 package com.payment.system.infrastructure.configurations;
 
 import com.payment.system.application.gateways.FraudGateway;
+import com.payment.system.application.gateways.GeoLocationGateway;
 import com.payment.system.application.repositories.StatsRepository;
 import com.payment.system.application.wrapper.Metrics;
 import com.payment.system.application.wrapper.TracerWrapper;
@@ -11,6 +12,7 @@ import com.payment.system.infrastructure.frauds.blocklist.JdbcBlockListSource;
 import com.payment.system.infrastructure.frauds.blocklist.RefreshingBlockList;
 import com.payment.system.infrastructure.frauds.stats.InMemoryStatsRepository;
 import com.payment.system.infrastructure.gateways.FraudGatewayImpl;
+import com.payment.system.infrastructure.gateways.StaticGeoLocationGatewayImpl;
 import com.payment.system.infrastructure.jdbc.DatabaseClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,8 +55,7 @@ public class FraudConfiguration {
     @ConditionalOnProperty(
             prefix = "fraud",
             name = "block-list-type",
-            havingValue = "JDBC",
-            matchIfMissing = true
+            havingValue = "JDBC"
     )
     public BlockList jdbcBlockList(
             DatabaseClient databaseClient,
@@ -67,9 +68,20 @@ public class FraudConfiguration {
         );
     }
 
+    @Bean
+    @ConditionalOnProperty(
+            prefix = "fraud",
+            name = "geo-location-provider",
+            havingValue = "static",
+            matchIfMissing = true
+    )
+    public GeoLocationGateway staticGeoLocationGateway() {
+        return new StaticGeoLocationGatewayImpl();
+    }
+
     @Bean(destroyMethod = "close")
-    public FraudModule fraudModule(FraudSettings settings, BlockList blockList, StatsRepository statsRepository, Metrics metrics, TracerWrapper tracer) throws IOException {
-        return FraudModule.create(settings, blockList, statsRepository, metrics, tracer);
+    public FraudModule fraudModule(FraudSettings settings, BlockList blockList, StatsRepository statsRepository, GeoLocationGateway geoLocationGateway, Metrics metrics, TracerWrapper tracer) throws IOException {
+        return FraudModule.create(settings, blockList, statsRepository, geoLocationGateway, metrics, tracer);
     }
 
     @Bean
