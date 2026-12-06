@@ -54,6 +54,7 @@ public class PixKeyJdbcRepository implements PixKeyRepository {
         return this.databaseClient.count(aSql, Map.of("value", value)) > 0;
     }
 
+    @Transactional(readOnly = true)
     @Override
     public Optional<PixKey> pixKeyOfActiveByValue(final String value) {
         final var aSql = "SELECT * FROM pix_keys WHERE status = 'ACTIVE' AND key_value = :value";
