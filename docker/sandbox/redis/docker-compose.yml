@@ -1,5 +1,8 @@
 services:
   redis:
+    deploy:
+        resources:
+            limits: { cpus: '1', memory: 1G }
     image: redis:latest
     container_name: redis
     ports:

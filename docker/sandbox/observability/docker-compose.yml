@@ -1,5 +1,8 @@
 services:
   tempo:
+    deploy:
+      resources:
+        limits: { cpus: '1', memory: 1G }
     image: grafana/tempo:2.9.0
     container_name: tempo
     command: [ "-config.file=/etc/tempo.yaml" ]
@@ -24,6 +27,9 @@ services:
       - observability
 
   elasticsearch:
+    deploy:
+      resources:
+        limits: { cpus: '1', memory: 2G }
     image: elasticsearch:8.17.0
     container_name: elasticsearch
     environment:
@@ -43,6 +49,9 @@ services:
       - observability
 
   kibana:
+    deploy:
+        resources:
+            limits: { cpus: '0.5', memory: 1G }
     image: kibana:8.17.0
     container_name: kibana
     environment:
@@ -57,6 +66,9 @@ services:
       - observability
 
   grafana: # Dashboard 6756
+    deploy:
+        resources:
+            limits: { cpus: '0.5', memory: 1G }
     image: grafana/grafana:latest
     container_name: grafana
     environment:
@@ -78,6 +90,9 @@ services:
       - observability
 
   otel-collector:
+    deploy:
+        resources:
+            limits: { cpus: '1', memory: 1G }
     image: otel/opentelemetry-collector-contrib:latest
     container_name: otel-collector
     command: [ "--config=/etc/otel-collector-config.yml" ]
