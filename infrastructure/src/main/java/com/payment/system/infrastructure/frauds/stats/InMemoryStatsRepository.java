@@ -40,7 +40,8 @@ public final class InMemoryStatsRepository implements StatsRepository {
 
         synchronized (state) {
             final var now = attempt.at();
-            // TODO check this
+            // Check if state is not empty, retrieve but not remove first event element
+            // Verify if the first event is older than 24 hours, if so remove it from the state
             while (!state.events.isEmpty() && state.events.peekFirst().at().isBefore(now.minus(Duration.ofHours(24)))) {
                 state.events.pollFirst();
             }

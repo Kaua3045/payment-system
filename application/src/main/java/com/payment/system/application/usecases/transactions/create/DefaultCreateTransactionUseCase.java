@@ -120,7 +120,7 @@ public class DefaultCreateTransactionUseCase extends CreateTransactionUseCase {
 //                        new RequestContext(input.ip())
 //                ));
                 // TODO posso trazer o pixkey do aPixKeyResponse, no formato esperado
-                final var fraudResult = this.fraudGateway.assess(new FraudGateway.AttemptRequest(
+                final var fraudResult = span.runInSpan("gateway.fraud.assess", () -> this.fraudGateway.assess(new FraudGateway.AttemptRequest(
                         input.idempotencyKey(),
                         aFromAccount.accountId().value().toString(),
                         aToAccount.accountId().value().toString(),
@@ -128,7 +128,7 @@ public class DefaultCreateTransactionUseCase extends CreateTransactionUseCase {
                         aToAccount.createdAt(),
                         new ChannelDetails.Pix(input.pixKey(), aPixKeyResponse.pixKeyCreatedAt()),
                         new RequestContext(input.ip())
-                ));
+                )));
 
                 if (fraudResult.verdict().equals(Verdict.DENY)) {
                     // TODO Improve this exception using a custom exception or store transaction with fraud deny and return this

@@ -1,5 +1,8 @@
 services:
   app:
+    deploy:
+      resources:
+        limits: { cpus: '2', memory: 2G }
     build:
       context: ../../../.
       dockerfile: Dockerfile.dev
@@ -12,6 +15,7 @@ services:
         condition: service_healthy
     restart: always
     environment:
+      JAVA_TOOL_OPTIONS: "-Xms1g -Xmx1g -XX:+UseG1GC"
       # OpenTelemetry auto-instrumentation
       OTEL_SERVICE_NAME: payment-system
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment=dev
@@ -32,6 +36,9 @@ services:
     networks:
       - observability
   postgresql:
+    deploy:
+      resources:
+        limits: { cpus: '2', memory: 2G }
     image: postgres:17-alpine
     container_name: payment-system-db
     restart: unless-stopped

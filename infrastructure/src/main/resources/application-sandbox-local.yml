@@ -10,6 +10,7 @@ fraud:
   block-list-refresh-interval-seconds: 60
   block-list-type: jdbc
   geo-location-provider: static
+  stats-repository-type: redis
 
 idempotency-key:
   storage:
