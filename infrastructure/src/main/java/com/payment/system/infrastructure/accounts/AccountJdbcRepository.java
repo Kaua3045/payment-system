@@ -82,6 +82,7 @@ public class AccountJdbcRepository implements AccountRepository {
         }
     }
 
+    @Transactional(readOnly = true)
     @Override
     public Optional<Account> accountOfId(final String anId) {
         final var aSql = "SELECT * FROM accounts WHERE id = :id";
