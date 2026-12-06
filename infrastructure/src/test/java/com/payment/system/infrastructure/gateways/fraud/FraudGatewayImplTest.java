@@ -12,6 +12,7 @@ import com.payment.system.domain.utils.IdentifierUtils;
 import com.payment.system.domain.utils.InstantUtils;
 import com.payment.system.domain.valueobjects.Money;
 import com.payment.system.infrastructure.configurations.FraudModule;
+import com.payment.system.infrastructure.gateways.fraud.FraudGatewayImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
