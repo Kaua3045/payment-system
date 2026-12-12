@@ -15,7 +15,7 @@ services:
         condition: service_healthy
     restart: always
     environment:
-      JAVA_TOOL_OPTIONS: "-Xms1g -Xmx1g -XX:+UseG1GC"
+      JAVA_TOOL_OPTIONS: "-javaagent:/opentelemetry-javaagent.jar -Xms1g -Xmx1g -XX:+UseG1GC"
       # OpenTelemetry auto-instrumentation
       OTEL_SERVICE_NAME: payment-system
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment=dev
