@@ -19,6 +19,8 @@ compactor:
     block_retention: 48h
 
 metrics_generator:
+  traces_storage:
+    path: /var/tempo/wal
   registry:
     external_labels:
       source: tempo
