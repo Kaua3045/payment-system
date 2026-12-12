@@ -12,8 +12,8 @@ fraud:
   geo-location-provider: static
   stats-repository-type: redis
   mocked-gateway:
-    enabled: false
-    base-latency-ms: 25
+    enabled: true
+    base-latency-ms: 30
     manual-review-rate: 0.0
 
 idempotency-key:
