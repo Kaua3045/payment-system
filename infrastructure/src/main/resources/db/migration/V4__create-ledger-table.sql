@@ -26,7 +26,9 @@ CREATE TABLE ledger_snapshots
     last_seq         BIGINT                   NOT NULL DEFAULT 0,
     balance          NUMERIC(19, 2)           NOT NULL,
     reserved_balance NUMERIC(19, 2)           NOT NULL DEFAULT 0,
-    updated_at       TIMESTAMP WITH TIME ZONE NOT NULL
+    updated_at       TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT chk_balance CHECK (balance >= 0),
+    CONSTRAINT chk_reserved_balance CHECK (reserved_balance >= 0)
 );
 
 CREATE INDEX idx_ledger_entries_account_id_id ON ledger_entries (account_id, id);
