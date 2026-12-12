@@ -80,3 +80,62 @@ p99 de latência acima de 40 ms; salto na taxa de DENY ou REVIEW; blocklist vazi
 - [ ] Implementar a inserção de keys na blocklist
 - [X] Mudar a interface `FraudGatewayImpl` para receber um record `AttemptRequest` e devolver um `AssessmentResult`
 - [X] Implementar o step de geo location na pipeline
+- [X] Constraints: `UNIQUE (account_id)` em `ledger_snapshots`, `CHECK (balance >= 0)`, uma reserva por transação.
+- [ ] Garantir que `fraud.mocked-gateway.enabled` nunca seja `true` em produção; o gateway real precisa da condição inversa.
+- [ ] Manual review hoje devolve 500 ("not implemented"): mapear para status próprio (202) e ajustar o k6 e o `transfer_errors`.
+- [ ] Observabilidade no teste de carga: tail sampling no collector, fila do `BatchSpanProcessor` maior, filtro de logs por severidade, MDC só com as chaves usadas.
+- [ ] Reconciliação automatizada (`reconcile.sql` + `reconcile.sh`) ao fim de todo teste de carga.
+- [X] Lock das contas por ordem de ID (evita deadlock em A->B e B->A) e teste com conta quente.
+- [ ] Teste de idempotência concorrente (mesma chave em muitas VUs; 1 transação por chave).
+- [ ] Teste de capacidade: patamar constante de 10 a 15 min a ~70% do joelho; cenários com 3% de manual review e tráfego concentrado em poucos destinos; fraud real no teste final.
+- [ ] Investigar stalls (`dropped_iterations`, p99): `cpu.stat` do cgroup, pausas de GC, `preAllocatedVUs: 500`.
+- [ ] `fillfactor` de 80 a 90 em `ledger_snapshots` e `ledger_reservations`; acompanhar autovacuum e WAL.
+- [ ] Dinheiro: manter valor exato. Se o objetivo for desempenho, `long` em menor unidade (centavos) em vez de `BigDecimal`.
+- [ ] Job de reconciliação em produção, com janela recente e métrica de violações.
+
+## Capacidade medida (teste de carga)
+
+Data: 2026-12-12 · Branch: `feature/implement-mocked-fraud-gateway-to-use-in-transfer-capacity-test`
+
+### Resultado
+
+| | Rodada A | Rodada B |
+|---|---|---|
+| Pico alvo | 400 it/s (24.000/min) | **500 it/s (30.000/min)** |
+| Duração do cenário | 6 min | 8 min 30 s |
+| Transferências concluídas (201) | 84.149 | **154.526** |
+| Média no cenário | ~234/s (~14.000/min) | ~303/s (~18.180/min) |
+| Iterações descartadas (`dropped_iterations`) | 0 | **123** (0,08%) |
+| Erros / 5xx / 409 / 422 | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| Latência da transferência (média / p50) | 43 ms / 37 ms | 68 ms / 41 ms |
+| p95 / p99 | 87 ms / 219 ms | 231 ms / 570 ms |
+| Máximo | 620 ms | 1,8 s |
+| VUs usadas (máx.) | 96 | 315 |
+| Veredito do k6 | aprovado | **reprovado** (só `dropped_iterations`) |
+
+A latência da rodada B é do teste inteiro, com todos os degraus misturados. O degrau de 500 sozinho é pior que esses números.
+Pico observado no Grafana no degrau de 500 (req/s): _preencher_.
+
+Total de requisições HTTP na rodada B: 166.526 (154.526 transferências + 12.000 de setup: 4.000 contas, 4.000 chaves Pix e 4.000 depósitos).
+
+### Banco e pool durante o teste
+
+- Deadlocks: 0. Conflitos: 0.
+- Rollbacks: 4.016 contra 647.129 commits (0,6%), contadores acumulados do banco.
+- Hikari: no máximo 4 conexões ativas de 20, pending 0, timeouts 0, acquire máximo ~2,3 ms.
+- Consistência (reconciliação após o teste): zero violações. Todas as transferências têm 2 entries que somam zero, o saldo de cada snapshot bate com a soma das entries, e o total (400.000.000) bate com o depositado (4.000 × 100.000).
+
+### Ambiente
+
+- App: 2 CPUs, 2 GB, JVM `-Xms1g -Xmx1g`, G1. Tomcat com 64 threads, `accept-count` 200.
+- Postgres 17-alpine: 2 CPUs, 2 GB. Hikari: máximo 20, mínimo 10, `connection-timeout` 2 s.
+- Fraud **mockado**: latência base 30 ms (com jitter), 0% de manual review.
+- Dataset: 4.000 contas, depósito de 100.000 em cada, transferência de 10,00, origem em rodízio e destino aleatório (sem conta quente).
+- k6, app, Postgres, Redis e a stack de observabilidade na **mesma máquina** (12 CPUs), com o agent do OTel ligado.
+
+### Leitura para operação
+
+- **Comprovado sem ressalvas:** 400 it/s (24.000/min), com p95 de 87 ms e zero descartes.
+- **Atingido com ressalvas:** 500 it/s (30.000/min), sem erros, mas com stalls (p99 de 570 ms, máximo de 1,8 s, 123 descartes). O joelho está entre 400 e 500.
+- **Limite operacional sugerido: 300 it/s (18.000/min)**, cerca de 60% do pico atingido e 75% do pico limpo. Alerta em 70% disso (~210 it/s) e revisão de capacidade se a média passar de 250 it/s.
+- Estes números valem para este cenário. Não cobrem manual review, fraud real, conta quente, estado estável longo (10 a 15 min), nem falhas no meio da carga.
