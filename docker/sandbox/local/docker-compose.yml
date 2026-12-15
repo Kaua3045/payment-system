@@ -38,7 +38,7 @@ services:
   postgresql:
     deploy:
       resources:
-        limits: { cpus: '2', memory: 2G }
+        limits: { cpus: '2', memory: 3G }
     image: postgres:17-alpine
     container_name: payment-system-db
     restart: unless-stopped
@@ -54,6 +54,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+#    tmpfs:
+#      - /var/lib/postgresql/data:rw,size=3g
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres:/docker-entrypoint-initdb.d
