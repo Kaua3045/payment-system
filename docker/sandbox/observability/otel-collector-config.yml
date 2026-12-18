@@ -102,7 +102,7 @@ service:
     traces:
       receivers: [otlp]
       processors: [filter/spans-to-drop, transform/traces]
-      exporters: [elasticsearch, otlp/tempo]
+      exporters: [otlp/tempo]
     metrics:
       receivers: [otlp, postgresql]
       processors: [batch, resource]

@@ -1,4 +1,4 @@
-package com.payment.system.infrastructure.gateways;
+package com.payment.system.infrastructure.gateways.fraud;
 
 import com.payment.system.application.gateways.FraudGateway;
 import com.payment.system.application.usecases.frauds.assess.AssessAttemptCommand;

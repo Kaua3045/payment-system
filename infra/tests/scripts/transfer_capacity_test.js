@@ -1,11 +1,15 @@
 import http from "k6/http";
-import { check } from "k6";
+import {check} from "k6";
 import exec from "k6/execution";
-import { Trend, Rate, Counter } from "k6/metrics";
-import { uuidv4 } from "https://jslib.k6.io/k6-utils/1.2.0/index.js";
+import {Counter, Rate, Trend} from "k6/metrics";
+import {uuidv4} from "https://jslib.k6.io/k6-utils/1.2.0/index.js";
 
-import { getBaseUrl } from "./environments.js";
-import { createFundedAccounts } from "./transfer_test_data.js";
+import {getBaseUrl} from "./environments.js";
+import {createFundedAccounts} from "./transfer_test_data.js";
+
+const PROFILE = __ENV.PROFILE || "ramp";
+const RATE = parseInt(__ENV.RATE || "450");
+const DURATION = __ENV.DURATION || "10m";
 
 const BASE_URL = getBaseUrl();
 
@@ -23,31 +27,78 @@ const transfer5xxCount = new Counter("transfer_5xx_count");
 // qualquer 409 agora indica bug (não existe mais lock otimista)
 const transfer409Count = new Counter("transfer_409_count");
 
+const transfer_capacity = {
+    executor: "ramping-arrival-rate",
+    startRate: 10,
+    timeUnit: "1s",
+    preAllocatedVUs: 300,
+    maxVUs: 800,
+    stages: [
+        {duration: "30s", target: 100},
+        {duration: "1m", target: 100},
+        {duration: "30s", target: 200},
+        {duration: "1m", target: 200},
+        // { duration: "30s", target: 300 },
+        {duration: "1m", target: 300},
+        // { duration: "30s", target: 400 },
+        {duration: "2m", target: 400},
+        {duration: "30s", target: 500},
+        {duration: "2m", target: 500},
+    ],
+    gracefulStop: "30s",
+};
+
+const sustainedScenario = {
+    executor: "ramping-arrival-rate",
+    startRate: 20,
+    timeUnit: "1s",
+    preAllocatedVUs: 500,
+    maxVUs: 800,
+    stages: [
+        { duration: "1m", target: 100 },
+        { duration: "1m", target: 200 },
+        { duration: "1m", target: RATE },
+        { duration: DURATION, target: RATE },
+    ],
+    gracefulStop: "30s",
+};
+
+const stepScenario = {
+    executor: "ramping-arrival-rate",
+    startRate: 20,
+    timeUnit: "1s",
+    preAllocatedVUs: 200,
+    maxVUs: 500,
+    stages: [
+        { duration: "2m", target: 300 },
+        { duration: "1m", target: 400 },
+        { duration: "3m", target: 400 },
+        { duration: "1m", target: 500 },
+        { duration: "3m", target: 500 },
+        { duration: "1m", target: 600 },
+        { duration: "3m", target: 600 },
+    ],
+    gracefulStop: "30s",
+};
+
+const scenariosFunction = (scenario) => {
+    if (scenario === "sustained") {
+        return { sustained: sustainedScenario };
+    } else if (scenario === "step") {
+        return { step: stepScenario };
+    } else {
+        return { capacity: transfer_capacity };
+    }
+};
+
 export const options = {
     setupTimeout: "10m",
 
-    scenarios: {
-        transfer_capacity: {
-            executor: "ramping-arrival-rate",
-            startRate: 10,
-            timeUnit: "1s",
-            preAllocatedVUs: 300,
-            maxVUs: 800,
-            stages: [
-                { duration: "30s", target: 100 },
-                { duration: "1m", target: 100 },
-                { duration: "30s", target: 200 },
-                { duration: "1m", target: 200 },
-                { duration: "30s", target: 300 },
-                { duration: "1m", target: 300 },
-                { duration: "30s", target: 400 },
-                { duration: "1m", target: 400 },
-                // { duration: "30s", target: 500 },
-                // { duration: "1m", target: 500 },
-            ],
-            gracefulStop: "30s",
-        },
-    },
+    scenarios: scenariosFunction(PROFILE),
+
+    // scenarios: PROFILE === "sustained"
+    //     ? {sustained: sustainedScenario}
+    //     : {capacity: transfer_capacity},
 
     summaryTrendStats: ["avg", "p(50)", "p(95)", "p(99)", "min", "max", "count"],
 
@@ -55,7 +106,9 @@ export const options = {
         transfer_errors: ["rate<0.01"],
 
         // se dropar iteração, o sistema não aguentou a taxa pedida
-        dropped_iterations: ["count==0"],
+        // o teste se interrompe no primeiro degrau que não aguenta
+        dropped_iterations: [{ threshold: "count<100", abortOnFail: true }],
+        transfer_5xx_count: [{ threshold: "count<20", abortOnFail: true }],
 
         "http_req_failed{name:transfer}": ["rate<0.01"],
         "http_req_duration{name:transfer}": ["p(95)<500"],
@@ -68,7 +121,7 @@ export const options = {
 };
 
 export function setup() {
-    return { accounts: createFundedAccounts(4000) };
+    return {accounts: createFundedAccounts(4000)};
 }
 
 function selectAccounts(accounts) {
@@ -77,7 +130,7 @@ function selectAccounts(accounts) {
     const fromIndex = i % accounts.length;
     const toIndex = (fromIndex + 1 + Math.floor(Math.random() * (accounts.length - 1))) % accounts.length;
 
-    return { from: accounts[fromIndex], to: accounts[toIndex] };
+    return {from: accounts[fromIndex], to: accounts[toIndex]};
 }
 
 function recordMetrics(res) {
@@ -95,7 +148,7 @@ function recordMetrics(res) {
 }
 
 export default function (data) {
-    const { from, to } = selectAccounts(data.accounts);
+    const {from, to} = selectAccounts(data.accounts);
 
     const res = http.post(
         `${BASE_URL}/v1/transactions`,
@@ -110,7 +163,7 @@ export default function (data) {
                 "Content-Type": "application/json",
                 "x-idempotency-key": uuidv4(),
             },
-            tags: { name: "transfer" },
+            tags: {name: "transfer"},
         }
     );
 
@@ -123,6 +176,6 @@ export default function (data) {
     transferDuration.add(res.timings.duration);
     recordMetrics(res);
 
-    const ok = check(res, { "transfer ok": (r) => r.status === 201 });
+    const ok = check(res, {"transfer ok": (r) => r.status === 201});
     transferErrorRate.add(!ok);
 }

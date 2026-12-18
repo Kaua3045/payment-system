@@ -13,12 +13,14 @@ import com.payment.system.infrastructure.frauds.blocklist.JdbcBlockListSource;
 import com.payment.system.infrastructure.frauds.blocklist.RefreshingBlockList;
 import com.payment.system.infrastructure.frauds.stats.InMemoryStatsRepository;
 import com.payment.system.infrastructure.frauds.stats.RedisStatsRepository;
-import com.payment.system.infrastructure.gateways.FraudGatewayImpl;
+import com.payment.system.infrastructure.gateways.fraud.FraudGatewayImpl;
 import com.payment.system.infrastructure.gateways.StaticGeoLocationGatewayImpl;
+import com.payment.system.infrastructure.gateways.fraud.MockedFraudGatewayImpl;
 import com.payment.system.infrastructure.jdbc.DatabaseClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -105,6 +107,25 @@ public class FraudConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(
+            prefix = "fraud.mocked-gateway",
+            name = "enabled",
+            havingValue = "true"
+    )
+    public FraudGateway mockedFraudGateway(
+            @Value("${fraud.mocked-gateway.base-latency-ms}") long baseLatencyMillis,
+            @Value("${fraud.mocked-gateway.manual-review-rate}") double manualReviewRate
+    ) {
+        return new MockedFraudGatewayImpl(baseLatencyMillis, manualReviewRate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+            prefix = "fraud.mocked-gateway",
+            name = "enabled",
+            havingValue = "false",
+            matchIfMissing = true
+    )
     public FraudGateway fraudGateway(FraudModule module, FraudSettings settings) {
         return new FraudGatewayImpl(module, settings.getFailOpenBelow());
     }

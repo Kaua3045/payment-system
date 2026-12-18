@@ -11,6 +11,10 @@ fraud:
   block-list-type: jdbc
   geo-location-provider: static
   stats-repository-type: redis
+  mocked-gateway:
+    enabled: true
+    base-latency-ms: 30
+    manual-review-rate: 0.0
 
 idempotency-key:
   storage:
