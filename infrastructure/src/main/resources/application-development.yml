@@ -10,7 +10,7 @@ fraud:
   block-list-type: jdbc
   block-list-refresh-interval-seconds: 60
   geo-location-provider: static
-  stats-repository-type: in-memory
+  stats-repository-type: IN_MEMORY
 
 redis:
   host: localhost
