@@ -8,7 +8,7 @@ CREATE TABLE transactions (
     status VARCHAR(15) NOT NULL,
     type VARCHAR(15) NOT NULL,
     source VARCHAR(30) NOT NULL,
-    idempotency_key VARCHAR(255) NOT NULL UNIQUE,
+    idempotency_key VARCHAR(255) NOT NULL,
     failure_reason VARCHAR(255) NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL
@@ -19,3 +19,6 @@ ON transactions (from_account_id);
 
 CREATE INDEX idx_transactions_to_account
 ON transactions (to_account_id);
+
+CREATE UNIQUE INDEX uk_idx_transactions_idempotency_key
+ON transactions (idempotency_key);
