@@ -1,8 +1,10 @@
 package com.payment.system.infrastructure.transactions;
 
 import com.github.f4b6a3.ulid.Ulid;
+import com.payment.system.application.exceptions.DuplicateIdempotencyKeyException;
 import com.payment.system.application.repositories.TransactionRepository;
 import com.payment.system.domain.accounts.AccountId;
+import com.payment.system.domain.exceptions.ConflictException;
 import com.payment.system.domain.exceptions.DomainException;
 import com.payment.system.domain.pagination.Pagination;
 import com.payment.system.domain.pagination.PaginationMetadata;
@@ -10,22 +12,19 @@ import com.payment.system.domain.pagination.SearchQuery;
 import com.payment.system.domain.pixkeys.PixKeyId;
 import com.payment.system.domain.transactions.*;
 import com.payment.system.domain.valueobjects.Money;
-import com.payment.system.domain.exceptions.ConflictException;
 import com.payment.system.infrastructure.jdbc.DatabaseClient;
 import com.payment.system.infrastructure.jdbc.JdbcUtils;
 import com.payment.system.infrastructure.jdbc.RowMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 @Component
 public class TransactionJdbcRepository implements TransactionRepository {
@@ -187,19 +186,24 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 VALUES (:id, :fromAccountId, :toAccountId, :pixKeyId, :amount, :status, :type, :source, :idempotencyKey, :failureReason, :createdAt, :updatedAt, (:version +1))
                 """;
 
+        // TODO correct the logic to handle idempotency key conflict, but this not working in H2 because h2 does not support ON CONFLICT (idempotency_key) DO NOTHING
+        // in future change H2 do postgresql with test containers
+//        final var rowsAffected = executeUpdate(aSql, transaction);
+//        if (rowsAffected == 0) {
+//            log.info("Transaction already exists for idempotencyKey={}", transaction.getIdempotencyKey());
+//            throw new DuplicateIdempotencyKeyException(transaction.getIdempotencyKey());
+//        }
+
         try {
             executeUpdate(aSql, transaction);
-        } catch (Exception ex) {
-            log.error("Database error while creating transaction transactionId={} idempotencyKey={}",
-                    transaction.getId().value().toString(),
-                    transaction.getIdempotencyKey(),
-                    ex
-            );
+        } catch (DuplicateKeyException ex) {
+            if (isIdempotencyKeyViolation(ex)) {
+                throw new DuplicateIdempotencyKeyException(
+                        transaction.getIdempotencyKey()
+                );
+            }
 
-            throw ConflictException.with(
-                    "Transaction with idempotencyKey %s already exists"
-                            .formatted(transaction.getIdempotencyKey()), "conflict_idempotency_key"
-            );
+            throw ex;
         }
     }
 
@@ -316,5 +320,12 @@ public class TransactionJdbcRepository implements TransactionRepository {
                         : "ASC";
 
         return " ORDER BY " + sort + " " + direction + " ";
+    }
+
+    private static boolean isIdempotencyKeyViolation(final DuplicateKeyException exception) {
+        final var aMessage = exception.getMostSpecificCause().getMessage();
+
+        return aMessage != null
+                && aMessage.toLowerCase(Locale.ROOT).contains("uk_idx_transactions_idempotency_key");
     }
 }
