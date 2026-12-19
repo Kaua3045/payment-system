@@ -7,6 +7,9 @@ import com.payment.system.domain.exceptions.NotFoundException;
 import com.payment.system.domain.exceptions.ValidationException;
 import com.payment.system.domain.utils.InstantUtils;
 import com.payment.system.domain.exceptions.ConflictException;
+import com.payment.system.infrastructure.exceptions.IdempotencyKeyInProgressException;
+import com.payment.system.infrastructure.exceptions.IdempotencyKeyInvalidException;
+import com.payment.system.infrastructure.exceptions.IdempotencyKeyReusedException;
 import com.payment.system.infrastructure.exceptions.IdempotencyKeyUnsupportedMethodException;
 import com.payment.system.infrastructure.utils.ApiError;
 import org.slf4j.Logger;
@@ -54,6 +57,25 @@ public class GlobalExceptionHandler {
         log.debug("Handling idempotency key unsupported method exception: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .body(ApiError.from(ex.getMessage(), ex.getErrorCode(), InstantUtils.now()));
+    }
+
+    @ExceptionHandler(IdempotencyKeyInvalidException.class)
+    public ResponseEntity<ApiError> invalid(final IdempotencyKeyInvalidException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiError.from(e, InstantUtils.now()));
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ApiError> reused(final IdempotencyKeyReusedException e) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(ApiError.from(e, InstantUtils.now()));
+    }
+
+    @ExceptionHandler(IdempotencyKeyInProgressException.class)
+    public ResponseEntity<ApiError> inProgress(final IdempotencyKeyInProgressException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("Retry-After", "1")
+                .body(ApiError.from(e, InstantUtils.now()));
     }
 
     @ExceptionHandler(Exception.class)
