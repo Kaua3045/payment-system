@@ -8,9 +8,11 @@ import java.util.concurrent.TimeUnit;
 
 public interface IdempotencyKeyGateway {
 
-    void save(String idempotencyKey, long ttl, TimeUnit timeUnit);
-
-    void save(String idempotencyKey, IdempotencyKeyInput body, long ttl, TimeUnit timeUnit);
+    boolean tryAcquire(String idempotencyKey, String fingerprint, long lockTtlSeconds);
 
     Optional<IdempotencyKeyDTO> find(String idempotencyKey);
+
+    void complete(String idempotencyKey, String fingerprint, IdempotencyKeyInput response, long ttl, TimeUnit timeUnit);
+
+    void release(String idempotencyKey);
 }
