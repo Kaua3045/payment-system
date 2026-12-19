@@ -1,9 +1,7 @@
 package com.payment.system.application.usecases.transactions.create;
 
 import com.payment.system.application.UseCaseTest;
-import com.payment.system.application.exceptions.AccountIsNotActiveException;
-import com.payment.system.application.exceptions.PixKeyIsNotActiveException;
-import com.payment.system.application.exceptions.UseCaseInputCannotBeNullException;
+import com.payment.system.application.exceptions.*;
 import com.payment.system.application.gateways.AccountGateway;
 import com.payment.system.application.gateways.FraudGateway;
 import com.payment.system.application.gateways.PixKeyGateway;
@@ -19,7 +17,9 @@ import com.payment.system.domain.frauds.Verdict;
 import com.payment.system.domain.pixkeys.PixKey;
 import com.payment.system.domain.pixkeys.PixKeyId;
 import com.payment.system.domain.pixkeys.PixKeyType;
+import com.payment.system.domain.transactions.DepositSource;
 import com.payment.system.domain.transactions.Transaction;
+import com.payment.system.domain.transactions.TransactionType;
 import com.payment.system.domain.utils.IdentifierUtils;
 import com.payment.system.domain.utils.InstantUtils;
 import org.junit.jupiter.api.Assertions;
@@ -31,6 +31,7 @@ import org.mockito.Mockito;
 import java.math.BigDecimal;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
@@ -75,6 +76,51 @@ class CreateTransactionUseCaseTest extends UseCaseTest {
                 tracerWrapper,
                 reservationExpiresInMinutes
         );
+    }
+
+    private CreateTransactionCommand commandOf(final AccountId from, final BigDecimal amount, final String idempotencyKey) {
+        return CreateTransactionCommand.with(
+                from.value().toString(),
+                "pix",
+                PixKeyType.RANDOM.name(),
+                amount,
+                idempotencyKey,
+                "120.57.189.108"
+        );
+    }
+
+    private Transaction aCompletedTransaction(final AccountId from, final AccountId to, final CreateTransactionCommand command) {
+        final var aTransaction = Transaction.newTransaction(
+                from,
+                to,
+                new PixKeyId(IdentifierUtils.generateNewMonotonicULID()),
+                command.amount(),
+                TransactionType.TRANSFER,
+                DepositSource.EXTERNAL,
+                command.idempotencyKey()
+        );
+        aTransaction.complete();
+        return aTransaction;
+    }
+
+    private void mockValidFlow(final AccountId from, final AccountId to) {
+        final var accountCreatedAt = InstantUtils.now().minus(10, ChronoUnit.DAYS);
+        final var pixKeyId = new PixKeyId(IdentifierUtils.generateNewMonotonicULID());
+
+        Mockito.when(transactionManager.execute(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0, Supplier.class).get());
+
+        Mockito.when(pixKeyGateway.pixKeyOfActiveByValue(anyString(), anyString()))
+                .thenReturn(new PixKeyGateway.PixKeyActiveResponse(true, pixKeyId, to.value().toString(), InstantUtils.now()));
+
+        Mockito.when(accountGateway.accountOfId(from.value().toString()))
+                .thenReturn(new AccountGateway.AccountResponse(AccountStatus.ACTIVE, from, accountCreatedAt));
+
+        Mockito.when(accountGateway.accountOfId(to.value().toString()))
+                .thenReturn(new AccountGateway.AccountResponse(AccountStatus.ACTIVE, to, accountCreatedAt));
+
+        Mockito.when(fraudGateway.assess(Mockito.any()))
+                .thenReturn(new FraudGateway.AssessmentResponse(Verdict.APPROVE, 0.15, List.of(), false));
     }
 
     @Test
@@ -474,5 +520,137 @@ class CreateTransactionUseCaseTest extends UseCaseTest {
         final var aException = Assertions.assertThrows(InternalErrorException.class, () -> useCase.execute(command));
 
         Assertions.assertEquals("Manual review not implemented", aException.getMessage());
+    }
+
+    @Test
+    void givenAnExistingTransactionWithTheSameIdempotencyKey_whenExecute_shouldReturnTheOriginalOutput() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var command = commandOf(from, BigDecimal.TEN, "idem-123");
+        final var existing = aCompletedTransaction(from, to, command);
+
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.of(existing));
+
+        final var output = Assertions.assertDoesNotThrow(() -> useCase.execute(command));
+
+        Assertions.assertEquals(CreateTransactionOutput.from(existing), output);
+
+        Mockito.verify(transactionRepository, Mockito.never()).save(any());
+        Mockito.verifyNoInteractions(pixKeyGateway, accountGateway, fraudGateway, ledgerRepository, transactionManager);
+    }
+
+    @Test
+    void givenAnExistingTransactionWithSameKeyAndTheAmountInADifferentScale_whenExecute_shouldReturnTheOriginalOutput() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var existing = aCompletedTransaction(from, to, commandOf(from, new BigDecimal("10"), "idem-123"));
+        final var command = commandOf(from, new BigDecimal("10.00"), "idem-123");
+
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.of(existing));
+
+        final var output = Assertions.assertDoesNotThrow(() -> useCase.execute(command));
+
+        Assertions.assertEquals(CreateTransactionOutput.from(existing), output);
+    }
+
+    @Test
+    void givenAnExistingTransactionWithSameKeyAndDifferentAmount_whenExecute_shouldThrowIdempotencyKeyReusedException() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var existing = aCompletedTransaction(from, to, commandOf(from, BigDecimal.TEN, "idem-123"));
+        final var command = commandOf(from, new BigDecimal("20"), "idem-123");
+
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.of(existing));
+
+        final var aException = Assertions.assertThrows(IdempotencyKeyReusedException.class, () -> useCase.execute(command));
+
+        Assertions.assertEquals("Idempotency key was already used with a different request", aException.getMessage());
+
+        Mockito.verify(transactionRepository, Mockito.never()).save(any());
+        Mockito.verifyNoInteractions(pixKeyGateway, accountGateway, fraudGateway, ledgerRepository, transactionManager);
+    }
+
+    @Test
+    void givenAnExistingTransactionWithSameKeyAndDifferentFromAccount_whenExecute_shouldThrowIdempotencyKeyReusedException() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var otherFrom = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var existing = aCompletedTransaction(from, to, commandOf(from, BigDecimal.TEN, "idem-123"));
+        final var command = commandOf(otherFrom, BigDecimal.TEN, "idem-123");
+
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.of(existing));
+
+        Assertions.assertThrows(IdempotencyKeyReusedException.class, () -> useCase.execute(command));
+
+        Mockito.verifyNoInteractions(pixKeyGateway, accountGateway, fraudGateway, ledgerRepository, transactionManager);
+    }
+
+    @Test
+    void givenADuplicateIdempotencyKeyOnSave_whenExecute_shouldReturnTheOriginalOutput() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var command = commandOf(from, BigDecimal.TEN, "idem-123");
+        final var existing = aCompletedTransaction(from, to, command);
+
+        mockValidFlow(from, to);
+
+        // 1ª leitura (começo): vazia. 2ª leitura (depois da corrida): a original
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.empty(), Optional.of(existing));
+
+        Mockito.when(transactionRepository.save(any(Transaction.class)))
+                .thenThrow(new DuplicateIdempotencyKeyException("idem-123"));
+
+        final var output = Assertions.assertDoesNotThrow(() -> useCase.execute(command));
+
+        Assertions.assertEquals(CreateTransactionOutput.from(existing), output);
+
+        Mockito.verify(transactionRepository, Mockito.times(2)).transactionOfIdempotencyKey("idem-123");
+        Mockito.verify(transactionRepository, Mockito.times(1)).save(any());
+        Mockito.verify(ledgerRepository, Mockito.never()).saveAll(any());
+        Mockito.verify(ledgerRepository, Mockito.never()).confirmReservation(any());
+    }
+
+    @Test
+    void givenADuplicateIdempotencyKeyOnSaveWithDifferentAmount_whenExecute_shouldThrowIdempotencyKeyReusedException() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var existing = aCompletedTransaction(from, to, commandOf(from, BigDecimal.TEN, "idem-123"));
+        final var command = commandOf(from, new BigDecimal("20"), "idem-123");
+
+        mockValidFlow(from, to);
+
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.empty(), Optional.of(existing));
+
+        Mockito.when(transactionRepository.save(any(Transaction.class)))
+                .thenThrow(new DuplicateIdempotencyKeyException("idem-123"));
+
+        Assertions.assertThrows(IdempotencyKeyReusedException.class, () -> useCase.execute(command));
+
+        Mockito.verify(ledgerRepository, Mockito.never()).confirmReservation(any());
+    }
+
+    @Test
+    void givenADuplicateIdempotencyKeyOnSaveAndNoOriginalFound_whenExecute_shouldThrowConflictException() {
+        final var from = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var to = new AccountId(IdentifierUtils.generateNewMonotonicULID());
+        final var command = commandOf(from, BigDecimal.TEN, "idem-123");
+
+        mockValidFlow(from, to);
+
+        Mockito.when(transactionRepository.transactionOfIdempotencyKey("idem-123"))
+                .thenReturn(Optional.empty());
+
+        Mockito.when(transactionRepository.save(any(Transaction.class)))
+                .thenThrow(new DuplicateIdempotencyKeyException("idem-123"));
+
+        final var aException = Assertions.assertThrows(ConflictException.class, () -> useCase.execute(command));
+
+        Assertions.assertEquals("A request with this idempotency key is still being processed", aException.getMessage());
     }
 }
