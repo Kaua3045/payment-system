@@ -108,14 +108,14 @@ cd payment-system
 1. Configure o .env como no passo anterior.
 2. Rode os containers:
 ```bash
-  chmod -x sandbox-script.sh
-  ./sandbox-script.sh up
+  make up
 ```
 - URL base: http://localhost:8081/api/
-- `./sandbox-script.sh up` Inicializa as apps
-- `./sandbox-script.sh down` Para as apps
-- `./sandbox-script.sh restart` Reinicializa as apps
-- `./sandbox-script.sh clean` Desliga as apps e limpa todos os volumes
+- `make up` Inicializa as apps
+- `make down` Para as apps
+- `make reset` Deleta as apps
+- `make clean` Limpa todos os volumes e apaga a imagem
+- `make clean-volumes` Limpa todos os volumes
 
 ## Contribuindo com o projeto
 
