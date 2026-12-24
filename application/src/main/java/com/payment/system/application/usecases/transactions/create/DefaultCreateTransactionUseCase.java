@@ -1,6 +1,8 @@
 package com.payment.system.application.usecases.transactions.create;
 
 import com.payment.system.application.exceptions.AccountIsNotActiveException;
+import com.payment.system.application.exceptions.DuplicateIdempotencyKeyException;
+import com.payment.system.application.exceptions.IdempotencyKeyReusedException;
 import com.payment.system.application.exceptions.UseCaseInputCannotBeNullException;
 import com.payment.system.application.gateways.AccountGateway;
 import com.payment.system.application.gateways.FraudGateway;
@@ -12,11 +14,7 @@ import com.payment.system.application.wrapper.Metrics;
 import com.payment.system.application.wrapper.TracerWrapper;
 import com.payment.system.application.wrapper.TransactionManager;
 import com.payment.system.domain.accounts.AccountStatus;
-import com.payment.system.domain.exceptions.DomainException;
-import com.payment.system.domain.exceptions.FraudDenyException;
-import com.payment.system.domain.exceptions.InternalErrorException;
-import com.payment.system.domain.exceptions.NoStackTraceException;
-import com.payment.system.domain.frauds.Attempt;
+import com.payment.system.domain.exceptions.*;
 import com.payment.system.domain.frauds.ChannelDetails;
 import com.payment.system.domain.frauds.RequestContext;
 import com.payment.system.domain.frauds.Verdict;
@@ -25,7 +23,6 @@ import com.payment.system.domain.ledger.LedgerReservation;
 import com.payment.system.domain.transactions.DepositSource;
 import com.payment.system.domain.transactions.Transaction;
 import com.payment.system.domain.transactions.TransactionType;
-import com.payment.system.domain.utils.InstantUtils;
 import com.payment.system.domain.valueobjects.Money;
 
 import java.time.Instant;
@@ -89,6 +86,13 @@ public class DefaultCreateTransactionUseCase extends CreateTransactionUseCase {
             try {
                 if (input.amount().isLessThanOrEqual(Money.zero())) {
                     throw DomainException.with("Amount must be greater than zero");
+                }
+
+                final var aPreviousTransaction = span.runInSpan("db.transaction.find-by-idempotency-key", () ->
+                        this.transactionRepository.transactionOfIdempotencyKey(input.idempotencyKey()));
+
+                if (aPreviousTransaction.isPresent()) {
+                    return this.replayOf(aPreviousTransaction.get(), input);
                 }
 
                 final var aPixKeyResponse = span.runInSpan("gateway.pixkey.find", () -> this.pixKeyGateway.pixKeyOfActiveByValue(input.pixKeyType(), input.pixKey()));
@@ -158,27 +162,43 @@ public class DefaultCreateTransactionUseCase extends CreateTransactionUseCase {
                         Instant.now().plus(reservationExpiresInMinutes, ChronoUnit.MINUTES)
                 );
 
-                final var aOutput = this.transactionManager.execute(() -> {
-                    span.runInSpan("db.ledger.lock-accounts-balance-state",
-                            () -> this.ledgerRepository.lockAccountsInOrder(List.of(aFromAccount.accountId(), aToAccount.accountId())));
+                CreateTransactionOutput aOutput;
 
-                    span.runInSpan("db.ledger.reserve", () -> this.ledgerRepository.createReservation(aReservation));
+                try {
+                    aOutput = this.transactionManager.execute(() -> {
+                        span.runInSpan("db.ledger.lock-accounts-balance-state",
+                                () -> this.ledgerRepository.lockAccountsInOrder(List.of(aFromAccount.accountId(), aToAccount.accountId())));
 
-                    aTransaction.complete();
-                    span.runInSpan("db.transaction.save", () -> this.transactionRepository.save(aTransaction));
+                        span.runInSpan("db.ledger.reserve", () -> this.ledgerRepository.createReservation(aReservation));
 
-                    final var debitEntry = LedgerEntry.newDebit(aFromAccount.accountId(), aTransaction.getId(), input.amount());
-                    final var creditEntry = LedgerEntry.newCredit(aToAccount.accountId(), aTransaction.getId(), input.amount());
+                        aTransaction.complete();
+                        span.runInSpan("db.transaction.save", () -> this.transactionRepository.save(aTransaction));
 
-                    span.runInSpan("db.ledger.save-all", () -> this.ledgerRepository.saveAll(List.of(debitEntry, creditEntry)));
+                        final var debitEntry = LedgerEntry.newDebit(aFromAccount.accountId(), aTransaction.getId(), input.amount());
+                        final var creditEntry = LedgerEntry.newCredit(aToAccount.accountId(), aTransaction.getId(), input.amount());
 
-                    // 3. CONFIRMAÇÃO DA RESERVA
-                    span.runInSpan("db.ledger.confirm-reservation", () -> this.ledgerRepository.confirmReservation(aTransaction.getId()));
+                        span.runInSpan("db.ledger.save-all", () -> this.ledgerRepository.saveAll(List.of(debitEntry, creditEntry)));
 
-                    // TODO: [FRAUDE] Disparar evento para análise assíncrona
+                        // 3. CONFIRMAÇÃO DA RESERVA
+                        span.runInSpan("db.ledger.confirm-reservation", () -> this.ledgerRepository.confirmReservation(aTransaction.getId()));
 
-                    return CreateTransactionOutput.from(aTransaction);
-                });
+                        // TODO: [FRAUDE] Disparar evento para análise assíncrona
+
+                        return CreateTransactionOutput.from(aTransaction);
+                    });
+                } catch (DuplicateIdempotencyKeyException ex) {
+                    final var aPreviousTransactionStored = span.runInSpan("db.transaction.find-by-idempotency-key", () ->
+                            this.transactionRepository.transactionOfIdempotencyKey(input.idempotencyKey()));
+
+                    if (aPreviousTransactionStored.isEmpty()) {
+                        throw ConflictException.with(
+                                "A request with this idempotency key is still being processed",
+                                "CONFLICT_IDEMPOTENCY_KEY_IN_PROGRESS"
+                        );
+                    }
+
+                    return this.replayOf(aPreviousTransactionStored.get(), input);
+                }
 
                 this.metrics.incrementCounter("application_usecase_invocations_total", 1, Map.of(
                         "usecase", "pix_transfer",
@@ -228,5 +248,28 @@ public class DefaultCreateTransactionUseCase extends CreateTransactionUseCase {
                 ));
             }
         });
+    }
+
+    private CreateTransactionOutput replayOf(final Transaction aPreviousTransaction, final CreateTransactionCommand aInput) {
+        if (!isSameRequest(aPreviousTransaction, aInput)) {
+            throw new IdempotencyKeyReusedException();
+        }
+
+        this.metrics.incrementCounter("application_usecase_invocations_total", 1, Map.of(
+                "usecase", "pix_transfer",
+                "outcome", "replayed",
+                "error_code", "none"
+        ));
+
+        logger.info("event=pix_transfer_replayed transactionId={} idempotencyKey={}",
+                aPreviousTransaction.getId().value().toString(), aPreviousTransaction.getIdempotencyKey());
+
+        return CreateTransactionOutput.from(aPreviousTransaction);
+    }
+
+    // TODO needed more robust comparison
+    private static boolean isSameRequest(final Transaction aPreviousTransaction, final CreateTransactionCommand aInput) {
+        return aPreviousTransaction.getFromAccountId().value().toString().equalsIgnoreCase(aInput.fromAccountId())
+                && aPreviousTransaction.getAmount().amount().compareTo(aInput.amount().amount()) == 0;
     }
 }

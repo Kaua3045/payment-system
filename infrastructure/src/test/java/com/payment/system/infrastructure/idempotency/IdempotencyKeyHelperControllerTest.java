@@ -65,4 +65,12 @@ public class IdempotencyKeyHelperControllerTest {
     public ResponseEntity<?> testWithIdempotencyKeyGETHelperWithReturnSuccessButInvalid(@PathVariable String id) {
         return ResponseEntity.ok(new IdempotencyKeyBodyTest(id));
     }
+
+    @IdempotencyKey
+    public void testMethod() {
+    }
+
+    @IdempotencyKey(ttl = 0)
+    public void invalidTtlMethod() {
+    }
 }

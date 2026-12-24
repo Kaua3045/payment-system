@@ -1,7 +1,9 @@
 package com.payment.system.infrastructure.transactions;
 
 import com.payment.system.AbstractRepositoryTest;
+import com.payment.system.application.exceptions.DuplicateIdempotencyKeyException;
 import com.payment.system.domain.accounts.AccountId;
+import com.payment.system.domain.exceptions.ConflictException;
 import com.payment.system.domain.exceptions.DomainException;
 import com.payment.system.domain.exceptions.ValidationException;
 import com.payment.system.domain.pagination.SearchQuery;
@@ -11,12 +13,13 @@ import com.payment.system.domain.utils.IdentifierUtils;
 import com.payment.system.domain.utils.InstantUtils;
 import com.payment.system.domain.utils.Period;
 import com.payment.system.domain.valueobjects.Money;
-import com.payment.system.domain.exceptions.ConflictException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.context.jdbc.Sql;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.Map;
 
 class TransactionJdbcRepositoryTest extends AbstractRepositoryTest {
@@ -60,7 +63,7 @@ class TransactionJdbcRepositoryTest extends AbstractRepositoryTest {
     void givenAnInvalidNewTransactionWithExistIdempotencyKey_whenCallsSave_thenShouldThrows() {
         Assertions.assertEquals(0, countTransactions());
 
-        final var expectedErrorMessage = "Transaction with idempotencyKey 1238712712678368126834 already exists";
+        final var expectedErrorMessage = "Idempotency key already exists: 1238712712678368126834";
 
         final var aTransaction = Transaction.newTransaction(
                 new AccountId(IdentifierUtils.generateNewMonotonicULID()),
@@ -74,7 +77,7 @@ class TransactionJdbcRepositoryTest extends AbstractRepositoryTest {
 
         this.transactionRepository().save(aTransaction);
 
-        final var aException = Assertions.assertThrows(ConflictException.class, () ->
+        final var aException = Assertions.assertThrows(DuplicateIdempotencyKeyException.class, () ->
                 this.transactionRepository().save(Transaction.newTransaction(
                         aTransaction.getFromAccountId(),
                         aTransaction.getToAccountId(),
@@ -813,5 +816,103 @@ class TransactionJdbcRepositoryTest extends AbstractRepositoryTest {
         final var result = this.transactionRepository().listAll(query);
 
         Assertions.assertEquals(1, result.items().size());
+    }
+
+    @Test
+    void givenDuplicatePrimaryKey_whenCallsSave_thenShouldRethrowDuplicateKeyException() {
+        final var id = new TransactionId(IdentifierUtils.generateNewMonotonicULID());
+
+        final var firstTransaction = Transaction.with(
+                id,
+                0L,
+                new AccountId(IdentifierUtils.generateNewMonotonicULID()),
+                new AccountId(IdentifierUtils.generateNewMonotonicULID()),
+                new PixKeyId(IdentifierUtils.generateNewMonotonicULID()),
+                new Money(BigDecimal.TEN),
+                TransactionStatus.PENDING,
+                TransactionType.TRANSFER,
+                DepositSource.EXTERNAL,
+                "idemp-first",
+                null,
+                InstantUtils.now(),
+                InstantUtils.now()
+        );
+
+        final var secondTransaction = Transaction.with(
+                id,
+                0L,
+                new AccountId(IdentifierUtils.generateNewMonotonicULID()),
+                new AccountId(IdentifierUtils.generateNewMonotonicULID()),
+                new PixKeyId(IdentifierUtils.generateNewMonotonicULID()),
+                new Money(BigDecimal.TEN),
+                TransactionStatus.PENDING,
+                TransactionType.TRANSFER,
+                DepositSource.EXTERNAL,
+                "idemp-second232131231312",
+                null,
+                InstantUtils.now(),
+                InstantUtils.now()
+        );
+
+        this.transactionRepository().save(firstTransaction);
+
+        final var exception = Assertions.assertThrows(
+                DuplicateKeyException.class,
+                () -> this.transactionRepository().save(secondTransaction)
+        );
+
+        Assertions.assertFalse(
+                exception.getMostSpecificCause().getMessage()
+                        .toLowerCase(Locale.ROOT)
+                        .contains("uk_idx_transactions_idempotency_key")
+        );
+
+        Assertions.assertEquals(1, countTransactions());
+    }
+
+    @Test
+    void givenDuplicateKeyExceptionWithIdempotencyKey_whenCheck_thenReturnTrue() throws Exception {
+        final var exception = new DuplicateKeyException(
+                "Duplicate key",
+                new RuntimeException("Unique constraint violation: uk_idx_transactions_idempotency_key")
+        );
+
+        final var result = invokeIsIdempotencyKeyViolation(exception);
+
+        Assertions.assertTrue(result);
+    }
+
+    @Test
+    void givenDuplicateKeyExceptionWithAnotherConstraint_whenCheck_thenReturnFalse() throws Exception {
+        final var exception = new DuplicateKeyException(
+                "Duplicate key",
+                new RuntimeException("Unique constraint violation: primary_key")
+        );
+
+        final var result = invokeIsIdempotencyKeyViolation(exception);
+
+        Assertions.assertFalse(result);
+    }
+
+    @Test
+    void givenDuplicateKeyExceptionWithoutCauseMessage_whenCheck_thenReturnFalse() throws Exception {
+        final var exception = new DuplicateKeyException(
+                "Duplicate key",
+                new RuntimeException((String) null)
+        );
+
+        final var result = invokeIsIdempotencyKeyViolation(exception);
+
+        Assertions.assertFalse(result);
+    }
+
+    private boolean invokeIsIdempotencyKeyViolation(final DuplicateKeyException exception)
+            throws Exception {
+        final var method = TransactionJdbcRepository.class
+                .getDeclaredMethod("isIdempotencyKeyViolation", DuplicateKeyException.class);
+
+        method.setAccessible(true);
+
+        return (boolean) method.invoke(null, exception);
     }
 }

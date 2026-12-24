@@ -12,6 +12,7 @@ public @interface IdempotencyKey {
 
     String IDEMPOTENCY_KEY_HEADER = "x-idempotency-key";
     String IDEMPOTENCY_RESPONSE_HEADER = "x-idempotency-response";
+    String NORMALIZED_KEY_ATTRIBUTE = "idempotency.key";
 
     long ttl() default 1;
 
