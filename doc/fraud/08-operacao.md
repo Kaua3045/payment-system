@@ -86,7 +86,7 @@ p99 de latência acima de 40 ms; salto na taxa de DENY ou REVIEW; blocklist vazi
 - [ ] Observabilidade no teste de carga: tail sampling no collector, fila do `BatchSpanProcessor` maior, filtro de logs por severidade, MDC só com as chaves usadas.
 - [ ] Reconciliação automatizada (`reconcile.sql` + `reconcile.sh`) ao fim de todo teste de carga.
 - [X] Lock das contas por ordem de ID (evita deadlock em A->B e B->A) e teste com conta quente.
-- [ ] Teste de idempotência concorrente (mesma chave em muitas VUs; 1 transação por chave).
+- [X] Teste de idempotência concorrente (mesma chave em muitas VUs; 1 transação por chave).
 - [ ] Teste de capacidade: patamar constante de 10 a 15 min a ~70% do joelho; cenários com 3% de manual review e tráfego concentrado em poucos destinos; fraud real no teste final.
 - [X] Investigar stalls (`dropped_iterations`, p99): `cpu.stat` do cgroup, pausas de GC, `preAllocatedVUs: 500`.
 - [ ] `fillfactor` de 80 a 90 em `ledger_snapshots` e `ledger_reservations`; acompanhar autovacuum e WAL.
