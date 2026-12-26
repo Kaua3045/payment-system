@@ -81,7 +81,7 @@ p99 de latência acima de 40 ms; salto na taxa de DENY ou REVIEW; blocklist vazi
 - [X] Mudar a interface `FraudGatewayImpl` para receber um record `AttemptRequest` e devolver um `AssessmentResult`
 - [X] Implementar o step de geo location na pipeline
 - [X] Constraints: `UNIQUE (account_id)` em `ledger_snapshots`, `CHECK (balance >= 0)`, uma reserva por transação.
-- [ ] Garantir que `fraud.mocked-gateway.enabled` nunca seja `true` em produção; o gateway real precisa da condição inversa.
+- [X] Garantir que `fraud.mocked-gateway.enabled` nunca seja `true` em produção; o gateway real precisa da condição inversa.
 - [ ] Manual review hoje devolve 500 ("not implemented"): mapear para status próprio (202) e ajustar o k6 e o `transfer_errors`.
 - [ ] Observabilidade no teste de carga: tail sampling no collector, fila do `BatchSpanProcessor` maior, filtro de logs por severidade, MDC só com as chaves usadas.
 - [ ] Reconciliação automatizada (`reconcile.sql` + `reconcile.sh`) ao fim de todo teste de carga.
