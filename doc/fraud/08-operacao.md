@@ -92,6 +92,7 @@ p99 de latência acima de 40 ms; salto na taxa de DENY ou REVIEW; blocklist vazi
 - [ ] `fillfactor` de 80 a 90 em `ledger_snapshots` e `ledger_reservations`; acompanhar autovacuum e WAL.
 - [ ] Dinheiro: manter valor exato. Se o objetivo for desempenho, `long` em menor unidade (centavos) em vez de `BigDecimal`.
 - [ ] Job de reconciliação em produção, com janela recente e métrica de violações.
+- [ ] Mask de dados sensíveis nos logs (conta, chave Pix, cartão, aparelho).
 
 ## Capacidade medida (teste de carga)
 
